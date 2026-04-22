@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Store Intelligence — Live Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --border: #1e1e1e;
+    --border-bright: #2a2a2a;
+    --text: #e8e8e8;
+    --muted: #555;
+    --accent: #ff6b2b;
+    --accent2: #00d4a8;
+    --warn: #f5c518;
+    --danger: #ff3b3b;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* scanline effect */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .store-select {
+    background: var(--bg);
+    border: 1px solid var(--border-bright);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 10px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent2);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .refresh-btn {
+    background: none;
+    border: 1px solid var(--border-bright);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: all 0.15s;
+  }
+  .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .main {
+    padding: 24px 28px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: auto auto auto;
+    gap: 14px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-bright), transparent);
+  }
+
+  .card-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .card-value {
+    font-family: var(--sans);
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -1px;
+  }
+
+  .card-sub {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .accent-left {
+    border-left: 2px solid var(--accent);
+  }
+  .accent-left2 {
+    border-left: 2px solid var(--accent2);
+  }
+  .accent-left3 {
+    border-left: 2px solid var(--warn);
+  }
+  .accent-left4 {
+    border-left: 2px solid #8b5cf6;
+  }
+
+  /* Spans */
+  .span-2 { grid-column: span 2; }
+  .span-3 { grid-column: span 3; }
+  .span-4 { grid-column: span 4; }
+
+  /* Funnel */
+  .funnel-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .funnel-row:last-child { border-bottom: none; }
+
+  .funnel-stage {
+    width: 90px;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .funnel-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: var(--border);
+    position: relative;
+  }
+
+  .funnel-bar {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+    position: relative;
+  }
+
+  .funnel-count {
+    width: 40px;
+    text-align: right;
+    font-size: 13px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .funnel-drop {
+    width: 50px;
+    text-align: right;
+    font-size: 10px;
+    color: var(--danger);
+    flex-shrink: 0;
+  }
+
+  /* Heatmap */
+  .heatmap-grid {
+    display: grid;
+    gap: 8px;
+  }
+
+  .heatmap-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .heatmap-label {
+    width: 90px;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .heatmap-bar-wrap {
+    flex: 1;
+    height: 20px;
+    background: var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .heatmap-bar {
+    height: 100%;
+    transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+  }
+
+  .heatmap-score {
+    width: 35px;
+    text-align: right;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .heatmap-dwell {
+    width: 70px;
+    text-align: right;
+    font-size: 10px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* Anomalies */
+  .anomaly-list { display: flex; flex-direction: column; gap: 8px; }
+
+  .anomaly-item {
+    border: 1px solid var(--border);
+    padding: 12px 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .anomaly-severity {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    padding: 2px 6px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .sev-critical { background: var(--danger); color: #000; }
+  .sev-warn { background: var(--warn); color: #000; }
+  .sev-info { background: var(--border-bright); color: var(--muted); }
+
+  .anomaly-body { flex: 1; }
+  .anomaly-type { font-size: 11px; font-weight: 500; margin-bottom: 3px; letter-spacing: 0.05em; }
+  .anomaly-detail { font-size: 10px; color: var(--muted); line-height: 1.5; }
+  .anomaly-action { font-size: 10px; color: var(--accent2); margin-top: 4px; }
+
+  .no-anomalies {
+    color: var(--muted);
+    font-size: 11px;
+    padding: 20px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Health */
+  .health-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .health-row:last-child { border-bottom: none; }
+  .health-store { font-size: 11px; }
+  .health-status { font-size: 10px; letter-spacing: 0.08em; }
+  .status-ok { color: var(--accent2); }
+  .status-stale { color: var(--danger); }
+  .health-lag { font-size: 10px; color: var(--muted); }
+
+  /* Zone dwell */
+  .dwell-grid { display: flex; flex-direction: column; gap: 10px; }
+  .dwell-row { display: flex; align-items: center; gap: 10px; }
+  .dwell-label { width: 90px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; flex-shrink: 0; }
+  .dwell-val { font-size: 18px; font-family: var(--sans); font-weight: 700; }
+  .dwell-unit { font-size: 10px; color: var(--muted); margin-left: 4px; }
+  .dwell-visits { font-size: 10px; color: var(--muted); margin-left: auto; }
+
+  /* Loading / error */
+  .loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .spin {
+    width: 12px; height: 12px;
+    border: 1px solid var(--border-bright);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-msg { color: var(--danger); font-size: 11px; }
+
+  .data-note {
+    grid-column: span 4;
+    font-size: 10px;
+    color: var(--muted);
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--warn);
+    letter-spacing: 0.03em;
+    line-height: 1.6;
+  }
+
+  .timestamp {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">STORE<span>INT</span></div>
+  <div class="header-right">
+    <select class="store-select" id="storeSelect" onchange="fetchAll()">
+      <option value="STORE_MUM_001">STORE_MUM_001</option>
+    </select>
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      <span id="lastUpdated">--</span>
+    </div>
+    <button class="refresh-btn" onclick="fetchAll()">↻ REFRESH</button>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- KPI Cards -->
+  <div class="card accent-left" id="card-visitors">
+    <div class="card-label">Unique Visitors</div>
+    <div class="card-value" id="val-visitors"><span class="loading"><span class="spin"></span></span></div>
+    <div class="card-sub" id="sub-visitors">—</div>
+  </div>
+
+  <div class="card accent-left2" id="card-conversion">
+    <div class="card-label">Conversion Rate</div>
+    <div class="card-value" id="val-conversion"><span class="loading"><span class="spin"></span></span></div>
+    <div class="card-sub" id="sub-conversion">billing zone visitors</div>
+  </div>
+
+  <div class="card accent-left3" id="card-queue">
+    <div class="card-label">Queue Depth</div>
+    <div class="card-value" id="val-queue"><span class="loading"><span class="spin"></span></span></div>
+    <div class="card-sub" id="sub-queue">current</div>
+  </div>
+
+  <div class="card accent-left4" id="card-abandon">
+    <div class="card-label">Abandonment Rate</div>
+    <div class="card-value" id="val-abandon"><span class="loading"><span class="spin"></span></span></div>
+    <div class="card-sub">billing queue</div>
+  </div>
+
+  <!-- Funnel -->
+  <div class="card span-2">
+    <div class="card-label">Conversion Funnel</div>
+    <div id="funnel-body"><span class="loading"><span class="spin"></span> Loading funnel...</span></div>
+  </div>
+
+  <!-- Zone Dwell -->
+  <div class="card span-2">
+    <div class="card-label">Avg Dwell by Zone</div>
+    <div class="dwell-grid" id="dwell-body"><span class="loading"><span class="spin"></span> Loading zones...</span></div>
+  </div>
+
+  <!-- Heatmap -->
+  <div class="card span-2">
+    <div class="card-label">Zone Heatmap</div>
+    <div id="heatmap-body"><span class="loading"><span class="spin"></span> Loading heatmap...</span></div>
+  </div>
+
+  <!-- Anomalies -->
+  <div class="card span-2">
+    <div class="card-label">Active Anomalies</div>
+    <div class="anomaly-list" id="anomaly-body"><span class="loading"><span class="spin"></span> Checking anomalies...</span></div>
+  </div>
+
+  <!-- Health -->
+  <div class="card span-2">
+    <div class="card-label">Feed Health</div>
+    <div id="health-body"><span class="loading"><span class="spin"></span> Checking health...</span></div>
+  </div>
+
+  <!-- Data note -->
+  <div class="data-note" id="data-note" style="display:none"></div>
+
+</div>
+
+<script>
+  const API = 'http://localhost:8000';
+
+  function storeId() {
+    return document.getElementById('storeSelect').value;
+  }
+
+  async function get(path) {
+    const r = await fetch(API + path);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+
+  function heatColor(score) {
+    // 0=cool blue, 50=amber, 100=hot orange
+    if (score < 30) return `rgba(0, 212, 168, ${0.3 + score/100})`;
+    if (score < 60) return `rgba(245, 197, 24, ${0.4 + score/200})`;
+    return `rgba(255, 107, 43, ${0.5 + score/200})`;
+  }
+
+  async function fetchMetrics() {
+    try {
+      const d = await get(`/stores/${storeId()}/metrics`);
+
+      document.getElementById('val-visitors').textContent = d.unique_visitors;
+      document.getElementById('sub-visitors').textContent =
+        `${d.billing_visitors} reached billing`;
+
+      const pct = (d.conversion_rate * 100).toFixed(1);
+      document.getElementById('val-conversion').textContent = pct + '%';
+
+      document.getElementById('val-queue').textContent = d.current_queue_depth;
+
+      const ab = (d.abandonment_rate * 100).toFixed(1);
+      document.getElementById('val-abandon').textContent = ab + '%';
+
+      // Zone dwell
+      const zones = d.avg_dwell_per_zone;
+      const dwellBody = document.getElementById('dwell-body');
+      if (Object.keys(zones).length === 0) {
+        dwellBody.innerHTML = '<span class="loading" style="color:var(--muted)">No dwell data yet</span>';
+      } else {
+        dwellBody.innerHTML = Object.entries(zones).map(([zone, info]) => {
+          const secs = (info.avg_dwell_ms / 1000).toFixed(0);
+          return `
+          <div class="dwell-row">
+            <div class="dwell-label">${zone.replace(/_/g,' ')}</div>
+            <div><span class="dwell-val">${secs}</span><span class="dwell-unit">s avg</span></div>
+            <div class="dwell-visits">${info.visits} event${info.visits !== 1 ? 's' : ''}</div>
+          </div>`;
+        }).join('');
+      }
+
+      if (d.data_note) {
+        const note = document.getElementById('data-note');
+        note.style.display = 'block';
+        note.textContent = '⚠ ' + d.data_note;
+      }
+    } catch(e) {
+      ['val-visitors','val-conversion','val-queue','val-abandon'].forEach(id => {
+        document.getElementById(id).innerHTML = '<span class="error-msg">ERR</span>';
+      });
+    }
+  }
+
+  async function fetchFunnel() {
+    try {
+      const d = await get(`/stores/${storeId()}/funnel`);
+      const max = d.funnel[0]?.visitors || 1;
+      document.getElementById('funnel-body').innerHTML = d.funnel.map((stage, i) => {
+        const w = max > 0 ? Math.round((stage.visitors / max) * 100) : 0;
+        const colors = ['var(--accent)','var(--accent2)','var(--warn)','#8b5cf6'];
+        const dropHtml = stage.drop_off_pct != null && i > 0
+          ? `<div class="funnel-drop">-${stage.drop_off_pct}%</div>` : '<div class="funnel-drop"></div>';
+        return `
+        <div class="funnel-row">
+          <div class="funnel-stage">${stage.stage}</div>
+          <div class="funnel-bar-wrap">
+            <div class="funnel-bar" style="width:${w}%;background:${colors[i]}"></div>
+          </div>
+          <div class="funnel-count">${stage.note ? '—' : stage.visitors}</div>
+          ${dropHtml}
+        </div>`;
+      }).join('');
+    } catch(e) {
+      document.getElementById('funnel-body').innerHTML = '<span class="error-msg">Failed to load funnel</span>';
+    }
+  }
+
+  async function fetchHeatmap() {
+    try {
+      const d = await get(`/stores/${storeId()}/heatmap`);
+      const body = document.getElementById('heatmap-body');
+      if (!d.heatmap || d.heatmap.length === 0) {
+        body.innerHTML = '<span style="color:var(--muted);font-size:11px">No zone data yet</span>';
+        return;
+      }
+      const conf = d.data_confidence === 'LOW'
+        ? '<div style="font-size:10px;color:var(--warn);margin-bottom:10px">⚠ LOW CONFIDENCE — fewer than 20 sessions</div>' : '';
+      body.innerHTML = conf + d.heatmap.map(z => `
+        <div class="heatmap-row" style="margin-bottom:8px">
+          <div class="heatmap-label">${z.zone_id.replace(/_/g,' ')}</div>
+          <div class="heatmap-bar-wrap">
+            <div class="heatmap-bar" style="width:${z.normalised_score}%;background:${heatColor(z.normalised_score)}"></div>
+          </div>
+          <div class="heatmap-score">${z.normalised_score}</div>
+          <div class="heatmap-dwell">${(z.avg_dwell_ms/1000).toFixed(0)}s dwell</div>
+        </div>`).join('');
+    } catch(e) {
+      document.getElementById('heatmap-body').innerHTML = '<span class="error-msg">Failed to load heatmap</span>';
+    }
+  }
+
+  async function fetchAnomalies() {
+    try {
+      const d = await get(`/stores/${storeId()}/anomalies`);
+      const body = document.getElementById('anomaly-body');
+      if (!d.anomalies || d.anomalies.length === 0) {
+        body.innerHTML = '<div class="no-anomalies"><span style="color:var(--accent2)">✓</span> No active anomalies</div>';
+        return;
+      }
+      body.innerHTML = d.anomalies.map(a => `
+        <div class="anomaly-item">
+          <div class="anomaly-severity sev-${a.severity.toLowerCase()}">${a.severity}</div>
+          <div class="anomaly-body">
+            <div class="anomaly-type">${a.type.replace(/_/g,' ')}</div>
+            <div class="anomaly-detail">${a.detail}</div>
+            <div class="anomaly-action">→ ${a.suggested_action}</div>
+          </div>
+        </div>`).join('');
+    } catch(e) {
+      document.getElementById('anomaly-body').innerHTML = '<span class="error-msg">Failed to load anomalies</span>';
+    }
+  }
+
+  async function fetchHealth() {
+    try {
+      const d = await get('/health');
+      const body = document.getElementById('health-body');
+      const rows = Object.entries(d.stores || {}).map(([sid, info]) => {
+        const isStale = info.status === 'STALE_FEED';
+        return `
+        <div class="health-row">
+          <div class="health-store">${sid}</div>
+          <div class="health-lag">${info.lag_minutes != null ? info.lag_minutes + 'm lag' : '—'}</div>
+          <div class="health-status ${isStale ? 'status-stale' : 'status-ok'}">${info.status}</div>
+        </div>`;
+      }).join('');
+      body.innerHTML = rows || '<div style="color:var(--muted);font-size:11px">No stores ingested yet</div>';
+    } catch(e) {
+      document.getElementById('health-body').innerHTML = '<span class="error-msg">API unreachable — is it running?</span>';
+    }
+  }
+
+  async function fetchAll() {
+    document.getElementById('lastUpdated').textContent = 'updating...';
+    await Promise.all([fetchMetrics(), fetchFunnel(), fetchHeatmap(), fetchAnomalies(), fetchHealth()]);
+    const now = new Date();
+    document.getElementById('lastUpdated').textContent =
+      now.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  }
+
+  // Initial load + auto-refresh every 30s
+  fetchAll();
+  setInterval(fetchAll, 30000);
+</script>
+</body>
+</html>
